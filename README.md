@@ -28,56 +28,29 @@
 
 WPStow 把图片、视频、音频和其他附件分别路由到 OneImg、聚合图床、S3、Cloudflare R2、WebDAV 或 FTP。文章编辑、媒体选择、缩略图和 `srcset` 仍沿用 WordPress 原生流程，不需要改变日常使用习惯。
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
 ### 分类存储
 
 图片可以走图床，视频放 R2，音频放 S3，其他附件留在本地。每类媒体都能单独设置。
-
-</td>
-<td width="50%" valign="top">
 
 ### 大文件直传
 
 S3/R2 支持浏览器预签名直传。大文件自动采用 Multipart 分片和并发上传，失败时回退到 WordPress 服务器流式上传。
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
 ### 私有桶访问
 
 R2 私有桶不必公开。WPStow 使用固定媒体地址完成权限解析，再以 `302` 跳转到短期预签名 URL，文件内容不经过 PHP。
-
-</td>
-<td width="50%" valign="top">
 
 ### 旧媒体接管
 
 扫描现有媒体库后，可按文件类型批量迁移。任务保存在数据库中，刷新或关闭后台页面后仍能继续执行。
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
 ### 图片处理
 
 支持外链图片本地化、WebP 转换、文字或图片水印，以及不生成缩略图和自动格式副本的原图单文件模式。
 
-</td>
-<td width="50%" valign="top">
-
 ### 失败保护
 
 远端上传没有完整成功时，WPStow 不会删除本地原件。云端删除失败会进入持久队列，由 WP-Cron 继续重试。
-
-</td>
-</tr>
-</table>
 
 ## 工作方式
 
