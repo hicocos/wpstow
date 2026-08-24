@@ -1,0 +1,75 @@
+<svg width="1200" height="460" viewBox="0 0 1200 460" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">WPStow</title>
+  <desc id="desc">WordPress cloud media routing plugin supporting OneImg, S3, Cloudflare R2, WebDAV and FTP.</desc>
+  <defs>
+    <linearGradient id="bg" x1="70" y1="30" x2="1130" y2="430" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#071A2B"/>
+      <stop offset="0.5" stop-color="#0B2438"/>
+      <stop offset="1" stop-color="#07392F"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="174" y1="116" x2="322" y2="300" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#22C55E"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="translate(922 155) rotate(137.6) scale(420 300)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#18E299" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#18E299" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="100" y="52" width="300" height="348" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000000" flood-opacity="0.28"/>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" stroke="#FFFFFF" stroke-opacity="0.035"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="460" rx="28" fill="url(#bg)"/>
+  <rect width="1200" height="460" rx="28" fill="url(#glow)"/>
+  <rect width="1200" height="460" rx="28" fill="url(#grid)"/>
+  <rect x="1" y="1" width="1198" height="458" rx="27" stroke="#A7F3D0" stroke-opacity="0.15" stroke-width="2"/>
+
+  <g filter="url(#shadow)">
+    <rect x="136" y="88" width="228" height="264" rx="48" fill="#0D2133"/>
+    <rect x="137" y="89" width="226" height="262" rx="47" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2"/>
+    <path d="M193 173C193 155.327 207.327 141 225 141H289C306.673 141 321 155.327 321 173V250C321 282.585 294.585 309 262 309H252C219.415 309 193 282.585 193 250V173Z" fill="url(#accent)"/>
+    <path d="M218 178H296V209C296 230.539 278.539 248 257 248C235.461 248 218 230.539 218 209V178Z" fill="#071A2B" fill-opacity="0.82"/>
+    <path d="M231 197H283" stroke="#E6FFF7" stroke-width="8" stroke-linecap="round"/>
+    <path d="M233 264C233 250.745 243.745 240 257 240C270.255 240 281 250.745 281 264V285H233V264Z" fill="#E6FFF7" fill-opacity="0.95"/>
+    <circle cx="257" cy="267" r="8" fill="#0B8D78"/>
+  </g>
+
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <text x="430" y="172" fill="#F8FAFC" font-size="76" font-weight="700" letter-spacing="-2">WPStow</text>
+    <text x="432" y="222" fill="#A7F3D0" font-size="24" font-weight="600" letter-spacing="0.5">WordPress 云端媒体存储</text>
+    <text x="432" y="266" fill="#CBD5E1" font-size="20">按文件类型路由媒体，保留熟悉的媒体库工作流</text>
+  </g>
+
+  <g font-family="Inter,Segoe UI,Arial,sans-serif" font-size="15" font-weight="600">
+    <g transform="translate(432 304)">
+      <rect width="92" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="46" y="25" text-anchor="middle" fill="#E2E8F0">OneImg</text>
+    </g>
+    <g transform="translate(536 304)">
+      <rect width="70" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="35" y="25" text-anchor="middle" fill="#E2E8F0">S3</text>
+    </g>
+    <g transform="translate(618 304)">
+      <rect width="128" height="38" rx="19" fill="#18E299" fill-opacity="0.13" stroke="#18E299" stroke-opacity="0.4"/>
+      <text x="64" y="25" text-anchor="middle" fill="#A7F3D0">Cloudflare R2</text>
+    </g>
+    <g transform="translate(758 304)">
+      <rect width="98" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="49" y="25" text-anchor="middle" fill="#E2E8F0">WebDAV</text>
+    </g>
+    <g transform="translate(868 304)">
+      <rect width="72" height="38" rx="19" fill="#FFFFFF" fill-opacity="0.07" stroke="#FFFFFF" stroke-opacity="0.12"/>
+      <text x="36" y="25" text-anchor="middle" fill="#E2E8F0">FTP</text>
+    </g>
+  </g>
+
+  <g fill="#38BDF8" fill-opacity="0.65">
+    <circle cx="1074" cy="84" r="4"/>
+    <circle cx="1112" cy="122" r="2"/>
+    <circle cx="1046" cy="365" r="3"/>
+  </g>
+</svg>
