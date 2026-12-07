@@ -364,6 +364,14 @@ class MediaProxy
             if ($mainKey === $relativePath && self::isSafeUploadFile($mainFile)) {
                 return $mainFile;
             }
+            if (MediaHandler::originalImageKey(wp_get_attachment_metadata($attachmentId)) === $relativePath
+                && MediaHandler::manifestHasKey($attachmentId, $relativePath)) {
+                $uploads = wp_upload_dir();
+                $path = trailingslashit($uploads['basedir']) . $relativePath;
+                if (self::isSafeUploadFile($path)) {
+                    return $path;
+                }
+            }
         }
 
         $filename = basename($relativePath);
@@ -598,6 +606,9 @@ class MediaProxy
         }
 
         $meta = wp_get_attachment_metadata($attachmentId);
+        if (MediaHandler::originalImageKey($meta) === $relativePath && MediaHandler::manifestHasKey($attachmentId, $relativePath)) {
+            return true;
+        }
         if (empty($meta['file']) || empty($meta['sizes']) || !is_array($meta['sizes'])) {
             return false;
         }
@@ -634,15 +645,8 @@ class MediaProxy
             '%' . $wpdb->esc_like($filename) . '%'
         ));
         foreach ($candidateIds as $attachmentId) {
-            $meta = wp_get_attachment_metadata($attachmentId);
-            if (empty($meta['file']) || empty($meta['sizes'])) {
-                continue;
-            }
-            $dir = dirname($meta['file']);
-            foreach ($meta['sizes'] as $size) {
-                if (!empty($size['file']) && ltrim($dir . '/' . $size['file'], './') === $relativePath) {
-                    return (int) $attachmentId;
-                }
+            if (self::attachmentHasMediaKey($attachmentId, $relativePath)) {
+                return (int) $attachmentId;
             }
         }
         return 0;

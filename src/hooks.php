@@ -26,10 +26,12 @@ add_action('wp_ajax_wpstow_get_attachment_url', [MediaHandler::class, 'getAttach
 
 MediaProxy::init();
 DirectUpload::init();
+add_filter('wp_client_side_media_processing_enabled', [ImageProcessor::class, 'filterClientSideMediaProcessing']);
 
 // 已迁移附件的读取和删除生命周期必须始终有效；总开关只控制新上传。
 add_action('delete_attachment', [MediaHandler::class, 'media_del_handle'], 10, 2);
 add_filter('wp_get_attachment_url', [MediaHandler::class, 'filterAttachmentUrl'], 10, 2);
+add_filter('wp_get_original_image_url', [MediaHandler::class, 'filterOriginalImageUrl'], 10, 2);
 add_filter('wp_get_attachment_image_src', [MediaHandler::class, 'filterAttachmentImageSrc'], 10, 4);
 add_filter('wp_calculate_image_srcset', [MediaHandler::class, 'filterImageSrcset'], 10, 5);
 add_filter('rest_prepare_attachment', [MediaHandler::class, 'filterRestAttachment'], 10, 2);

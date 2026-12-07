@@ -9,6 +9,22 @@ class ImageProcessor
 {
     private static $originalOnlyFiles = [];
 
+    public static function filterClientSideMediaProcessing($enabled)
+    {
+        // Core's REST pipeline sends the sizes after the initial metadata hook.
+        // Keep WPStow's single-file policy and its uploads on the classic path.
+        if (!$enabled || MediaHandler::config('disable_image_subsizes') === 'yes') {
+            return false;
+        }
+        if (MediaHandler::config('switch') !== 'enable') {
+            return $enabled;
+        }
+
+        return MediaHandler::getStorageTypeForCategory('image') === 'local'
+            && MediaHandler::config('image_format_conversion') !== 'yes'
+            && MediaHandler::config('image_watermark') !== 'yes';
+    }
+
     /**
      * Record the upload being processed and disable WordPress' "-scaled" copy.
      */
