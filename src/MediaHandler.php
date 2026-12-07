@@ -474,45 +474,89 @@ class MediaHandler extends Plugin
         return $normalized === false ? '' : $normalized;
     }
 
-    private static function buildThumbFilepath($basedir, $dir, $filename)
+    private static function keepOriginalImage()
     {
-        $key = self::buildCloudKey($dir, $filename);
-        if ($key === '') {
-            return '';
-        }
-        $path = trailingslashit($basedir) . $key;
-        return self::isSafeUploadFile($path) ? $path : '';
+        return self::config('keep_original') !== 'no'
+            || (self::config('image_format_conversion') !== 'yes' && self::config('image_watermark') !== 'yes');
     }
 
-    private static function buildStorageManifest($mainKey, $meta, $storageType)
+    public static function originalImageKey($meta)
+    {
+        $file = $meta['file'] ?? '';
+        $original = $meta['original_image'] ?? '';
+        if (!is_string($file) || StorageInterface::normalizeObjectKey($file) !== $file
+            || !is_string($original) || $original === '' || basename(str_replace('\\', '/', $original)) !== $original) {
+            return '';
+        }
+        return self::buildCloudKey(dirname($file), $original);
+    }
+
+    /**
+     * A scaled or rotated WordPress image keeps its source outside sizes[].
+     */
+    private static function imageCompanionKeys($meta)
     {
         $keys = [];
-        if ($mainKey) {
-            $normalizedMainKey = StorageInterface::normalizeObjectKey($mainKey);
-            if ($normalizedMainKey !== false) {
-                $keys[] = $normalizedMainKey;
-            }
-        }
         if (!empty($meta['file']) && !empty($meta['sizes']) && is_array($meta['sizes'])) {
             $dir = dirname($meta['file']);
             foreach ($meta['sizes'] as $size) {
                 if (!empty($size['file'])) {
-                    $sizeKey = self::buildCloudKey($dir, $size['file']);
-                    if ($sizeKey !== '') {
-                        $keys[] = $sizeKey;
-                    }
+                    $keys[] = self::buildCloudKey($dir, $size['file']);
                 }
             }
         }
-        $storageIdentity = self::getStorageIdentity($storageType);
+        if (!empty($meta['original_image']) && self::keepOriginalImage()) {
+            $keys[] = self::originalImageKey($meta);
+        }
+
+        return array_unique($keys);
+    }
+
+    private static function uploadImageCompanions(array $keys, $storageClass, $basedir, array &$uploadedKeys)
+    {
+        $complete = true;
+        foreach ($keys as $key) {
+            if (in_array($key, $uploadedKeys, true)) {
+                continue;
+            }
+            $path = trailingslashit($basedir) . $key;
+            if ($key === '' || !self::isSafeUploadFile($path)) {
+                $complete = false;
+                Utils::writeLog('图片附属文件无效或不存在: ' . $key);
+                continue;
+            }
+            try {
+                $result = $storageClass::upload($path, $key);
+                if (!empty($result['status'])) {
+                    $uploadedKeys[] = $key;
+                } else {
+                    $complete = false;
+                    Utils::writeLog('图片附属文件上传失败: ' . $key . ' ' . ($result['message'] ?? ''));
+                }
+            } catch (\Throwable $e) {
+                $complete = false;
+                Utils::writeLog('图片附属文件上传异常: ' . $e->getMessage());
+            }
+        }
+        return $complete;
+    }
+
+    private static function buildStorageManifest($mainKey, array $uploadedKeys, $storageType)
+    {
         return [
             'version' => 2,
             'storage_type' => $storageType,
-            'storage_identity' => $storageIdentity,
+            'storage_identity' => self::getStorageIdentity($storageType),
             'main_key' => StorageInterface::normalizeObjectKey($mainKey) ?: '',
-            'keys' => array_values(array_unique(array_filter($keys))),
+            'keys' => array_values(array_unique($uploadedKeys)),
             'created_at' => gmdate('c'),
         ];
+    }
+
+    public static function manifestHasKey($attachmentId, $key)
+    {
+        $manifest = get_post_meta($attachmentId, '_wpstow_storage_manifest', true);
+        return in_array($key, (array) ($manifest['keys'] ?? []), true);
     }
 
     public static function getStorageIdentity($storageType)
@@ -644,47 +688,8 @@ class MediaHandler extends Plugin
             return $meta;
         }
 
-        if (!empty($meta['sizes']) && is_array($meta['sizes'])) {
-            $dir = dirname($meta['file']);
-
-            foreach ($meta['sizes'] as $size => $value) {
-                if (empty($value['file'])) {
-                    continue;
-                }
-
-                $filepath = self::buildThumbFilepath($uploadDir['basedir'], $dir, $value['file']);
-                if (!file_exists($filepath)) {
-                    Utils::writeLog('缩略图文件不存在: ' . $filepath);
-                    $uploadSucceeded = false;
-                    continue;
-                }
-
-                $cloudKey = self::buildCloudKey($dir, $value['file']);
-                Utils::writeLog('缩略图上传到云, cloudKey=' . $cloudKey);
-
-                try {
-                    $result = $storageClass::upload($filepath, $cloudKey);
-                    if (!empty($result['status'])) {
-                        Utils::writeLog('缩略图上传成功: ' . $cloudKey);
-                        $uploadedKeys[] = $cloudKey;
-                    } else {
-                        $uploadSucceeded = false;
-                        Utils::writeLog('缩略图上传失败: ' . json_encode($result));
-                    }
-                } catch (\Throwable $e) {
-                    $uploadSucceeded = false;
-                    Utils::writeLog('缩略图上传异常: ' . $e->getMessage());
-                }
-            }
-        }
-
         Utils::writeLog('检查主文件, meta[file]=' . ($meta['file'] ?? 'null'));
-
-        // 仅在图片水印或格式转换启用时检查是否保留原图。
-        $imageConversionEnabled = self::config('image_format_conversion') === 'yes';
-        $imageWatermarkEnabled = self::config('image_watermark') === 'yes';
-        $needCheckKeepOriginal = $imageConversionEnabled || $imageWatermarkEnabled;
-        $keepOriginal = !$needCheckKeepOriginal || self::config('keep_original') !== 'no';
+        $keepOriginal = self::keepOriginalImage();
 
         if (!empty($meta['file'])) {
             $mainFile = $uploadDir['basedir'] . '/' . $meta['file'];
@@ -777,8 +782,10 @@ class MediaHandler extends Plugin
             }
         }
 
-        if ($mainUploaded && $uploadSucceeded) {
-            update_post_meta($post_id, '_wpstow_storage_manifest', self::buildStorageManifest(get_post_meta($post_id, '_wpstow_cloud_key', true), $meta, $storageType));
+        $companionKeys = self::imageCompanionKeys($meta);
+        $companionsUploaded = self::uploadImageCompanions($companionKeys, $storageClass, $uploadDir['basedir'], $uploadedKeys);
+        if ($mainUploaded && $uploadSucceeded && $companionsUploaded) {
+            update_post_meta($post_id, '_wpstow_storage_manifest', self::buildStorageManifest(get_post_meta($post_id, '_wpstow_cloud_key', true), $uploadedKeys, $storageType));
             update_post_meta($post_id, '_wpstow_storage_type', $storageType);
             update_post_meta($post_id, '_wpstow_uploaded', '1');
             delete_post_meta($post_id, '_wpstow_pending');
@@ -786,7 +793,7 @@ class MediaHandler extends Plugin
             delete_post_meta($post_id, '_wpstow_pending_storage');
             delete_post_meta($post_id, '_wpstow_upload_error');
             if (!self::shouldKeepLocalFiles()) {
-                self::deleteLocalFiles($post_id, $meta);
+                self::deleteLocalFiles($post_id, $companionKeys);
             } else {
                 Utils::writeLog('双副本模式：云端上传成功，本地文件已保留，附件 ID=' . $post_id);
             }
@@ -806,33 +813,16 @@ class MediaHandler extends Plugin
         return $meta;
     }
 
-    private static function deleteLocalFiles($post_id, $meta)
+    private static function deleteLocalFiles($post_id, array $companionKeys)
     {
         $uploadDir = wp_upload_dir();
-
-        $originalFile = get_attached_file($post_id);
-        if (self::isSafeUploadFile($originalFile)) {
-            if (@unlink($originalFile)) {
-                Utils::writeLog('已删除本地原始文件: ' . $originalFile);
-            } else {
-                Utils::writeLog('删除本地原始文件失败，文件仍保留: ' . $originalFile);
-            }
+        $paths = [get_attached_file($post_id)];
+        foreach ($companionKeys as $key) {
+            $paths[] = trailingslashit($uploadDir['basedir']) . $key;
         }
-
-        if (!empty($meta['sizes']) && is_array($meta['sizes'])) {
-            $dir = dirname($meta['file']);
-            foreach ($meta['sizes'] as $size => $value) {
-                if (empty($value['file'])) {
-                    continue;
-                }
-                $filepath = self::buildThumbFilepath($uploadDir['basedir'], $dir, $value['file']);
-                if ($filepath !== '' && file_exists($filepath)) {
-                    if (@unlink($filepath)) {
-                        Utils::writeLog('已删除本地缩略图: ' . $filepath);
-                    } else {
-                        Utils::writeLog('删除本地缩略图失败，文件仍保留: ' . $filepath);
-                    }
-                }
+        foreach (array_unique($paths) as $path) {
+            if (self::isSafeUploadFile($path) && !@unlink($path)) {
+                Utils::writeLog('删除本地文件失败，文件仍保留: ' . $path);
             }
         }
     }
@@ -949,7 +939,6 @@ class MediaHandler extends Plugin
         }
 
         $uploadDir = wp_upload_dir();
-        $allUploaded = true;
         $mainUploaded = false;
         $uploadedKeys = [];
 
@@ -967,40 +956,14 @@ class MediaHandler extends Plugin
                 $uploadedKeys[] = $cloudKey;
                 update_post_meta($post_id, '_wpstow_cloud_key', $cloudKey);
             } else {
-                $allUploaded = false;
                 Utils::writeLog('一键替换: 原始文件上传失败: ' . json_encode($result));
             }
-        } else {
-            $allUploaded = false;
         }
 
-        if (!empty($meta['sizes']) && is_array($meta['sizes']) && !empty($meta['file'])) {
-            $dir = dirname($meta['file']);
-            foreach ($meta['sizes'] as $value) {
-                if (empty($value['file'])) {
-                    continue;
-                }
-                $filepath = self::buildThumbFilepath($uploadDir['basedir'], $dir, $value['file']);
-                if (!file_exists($filepath)) {
-                    $allUploaded = false;
-                    continue;
-                }
-                $thumbKey = self::buildCloudKey($dir, $value['file']);
-                try {
-                    $result = $storageClass::upload($filepath, $thumbKey);
-                } catch (\Throwable $e) {
-                    $result = ['status' => false, 'message' => $e->getMessage()];
-                }
-                if (empty($result['status'])) {
-                    $allUploaded = false;
-                    Utils::writeLog('一键替换: 缩略图上传失败: ' . $thumbKey);
-                } else {
-                    $uploadedKeys[] = $thumbKey;
-                }
-            }
-        }
+        $companionKeys = self::imageCompanionKeys($meta);
+        $companionsUploaded = self::uploadImageCompanions($companionKeys, $storageClass, $uploadDir['basedir'], $uploadedKeys);
 
-        if (!$mainUploaded || !$allUploaded) {
+        if (!$mainUploaded || !$companionsUploaded) {
             foreach (array_unique($uploadedKeys) as $uploadedKey) {
                 $rolledBack = CloudDeletionQueue::deleteObject($storageType, $uploadedKey, '一键处理失败回滚 #' . (int) $post_id);
                 Utils::writeLog(($rolledBack ? '已回滚' : '回滚失败') . '一键处理对象: ' . $uploadedKey);
@@ -1011,11 +974,11 @@ class MediaHandler extends Plugin
         }
 
         update_post_meta($post_id, '_wpstow_uploaded', '1');
-        update_post_meta($post_id, '_wpstow_storage_manifest', self::buildStorageManifest(get_post_meta($post_id, '_wpstow_cloud_key', true), $meta, $storageType));
+        update_post_meta($post_id, '_wpstow_storage_manifest', self::buildStorageManifest(get_post_meta($post_id, '_wpstow_cloud_key', true), $uploadedKeys, $storageType));
         update_post_meta($post_id, '_wpstow_storage_type', $storageType);
         delete_post_meta($post_id, '_wpstow_upload_error');
         if (!self::shouldKeepLocalFiles()) {
-            self::deleteLocalFiles($post_id, $meta);
+            self::deleteLocalFiles($post_id, $companionKeys);
         } else {
             Utils::writeLog('一键处理: 云端上传完成，本地文件已保留');
         }
@@ -1186,6 +1149,26 @@ class MediaHandler extends Plugin
         return MediaProxy::getProxyUrl($cloudKey, $post_id);
     }
 
+    public static function filterOriginalImageUrl($url, $attachmentId)
+    {
+        if (!MediaProxy::isCloudAttachment($attachmentId)) {
+            return $url;
+        }
+        $meta = wp_get_attachment_metadata($attachmentId);
+        if (empty($meta['original_image'])) {
+            return $url;
+        }
+        $key = self::originalImageKey($meta);
+        $owned = $key !== '' && self::manifestHasKey($attachmentId, $key);
+        if ($key !== '' && self::shouldUseLocalMediaUrls() && self::localObjectFileExists($key)
+            && ($owned || self::keepOriginalImage())) {
+            $uploads = wp_upload_dir();
+            return trailingslashit($uploads['baseurl']) . $key;
+        }
+        // Older manifests may own only the scaled file. Never invent a cloud original.
+        return $owned ? MediaProxy::getProxyUrl($key, $attachmentId) : wp_get_attachment_url($attachmentId);
+    }
+
     public static function filterAttachmentImageSrc($image, $attachment_id, $size, $icon)
     {
         if (!$image) {
@@ -1274,23 +1257,30 @@ class MediaHandler extends Plugin
             return $sources;
         }
 
-        if (!$sources || empty($image_meta['sizes'])) {
+        if (!$sources || empty($image_meta['file']) || empty($image_meta['sizes'])) {
             return $sources;
         }
 
         $dir = dirname($image_meta['file']);
+        $mainFile = wp_basename($image_meta['file']);
         foreach ($sources as $width => $source) {
-            if (isset($image_meta['sizes'])) {
-                foreach ($image_meta['sizes'] as $size_name => $size_data) {
-                    $sourcePath = isset($source['url']) ? parse_url($source['url'], PHP_URL_PATH) : '';
-                    $sourceUrl = $sourcePath ? wp_basename($sourcePath) : '';
-                    if (!empty($size_data['file']) && ($sourceUrl === $size_data['file'] || ($sourceUrl === '' && isset($size_data['width']) && $size_data['width'] == $width))) {
-                        $thumbKey = self::buildCloudKey($dir, $size_data['file']);
-                        if (self::shouldRewriteCloudUrls($attachment_id, $thumbKey, false)) {
-                            $sources[$width]['url'] = MediaProxy::getProxyUrl($thumbKey, $attachment_id);
-                        }
-                        break;
+            $sourcePath = isset($source['url']) ? parse_url($source['url'], PHP_URL_PATH) : '';
+            $filename = $sourcePath ? wp_basename($sourcePath) : '';
+            // Core adds the displayed full-size image separately from metadata.sizes.
+            if ($filename === $mainFile) {
+                $mainKey = get_post_meta($attachment_id, '_wpstow_cloud_key', true) ?: $image_meta['file'];
+                if (self::shouldRewriteCloudUrls($attachment_id, $mainKey, true)) {
+                    $sources[$width]['url'] = MediaProxy::getProxyUrl($mainKey, $attachment_id);
+                }
+                continue;
+            }
+            foreach ($image_meta['sizes'] as $size) {
+                if (!empty($size['file']) && ($filename === $size['file'] || ($filename === '' && isset($size['width']) && $size['width'] == $width))) {
+                    $thumbKey = self::buildCloudKey($dir, $size['file']);
+                    if (self::shouldRewriteCloudUrls($attachment_id, $thumbKey, false)) {
+                        $sources[$width]['url'] = MediaProxy::getProxyUrl($thumbKey, $attachment_id);
                     }
+                    break;
                 }
             }
         }
